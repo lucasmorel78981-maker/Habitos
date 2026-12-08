@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Mis hábitos</title>
+<meta name="claude:search" content="Aplicación para registrar hábitos: marcás cada día lo que cumpliste y ves tu progreso por día, semana, mes y año con gráficos de barras. Parecida a un habit tracker o un calendario de rachas. Guarda tus datos de forma privada.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hábitos">
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--fg:#1d1d1b;--mut:#6b6b66;--line:#e2e0d9;--bar:#2f8f6b;--acc:#2f8f6b;--accfg:#fff;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#161715;--card:#202220;--fg:#ecebe6;--mut:#9a9a93;--line:#34362f;--bar:#4cc19a;--acc:#4cc19a;--accfg:#10261d;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#161715;--card:#202220;--fg:#ecebe6;--mut:#9a9a93;--line:#34362f;--bar:#4cc19a;--acc:#4cc19a;--accfg:#10261d;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*:before,*:after{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:720px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:4px 0 12px}
+.tabs{display:flex;gap:6px;margin-bottom:12px}
+.tabs button{flex:1;padding:10px 4px;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:10px;font:inherit;cursor:pointer}
+.tabs button.on{background:var(--acc);color:var(--accfg);border-color:var(--acc);font-weight:600}
+.nav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.nav b{flex:1;text-align:center;text-transform:capitalize}
+.nav button,.btn{padding:8px 14px;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:10px;font:inherit;cursor:pointer}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.row{display:flex;gap:8px;align-items:stretch;margin-bottom:8px}
+.hb{flex:1;display:flex;align-items:center;gap:10px;text-align:left;padding:12px;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:10px;font:inherit;cursor:pointer}
+.hb.on{border-color:var(--acc)}
+.ck{width:24px;height:24px;border-radius:7px;border:2px solid var(--line);display:grid;place-items:center;font-weight:700;flex:none}
+.hb.on .ck{background:var(--acc);border-color:var(--acc);color:var(--accfg)}
+.x{width:64px;border:1px solid var(--line);background:var(--card);color:var(--mut);border-radius:10px;font:inherit;cursor:pointer}
+.pb{height:10px;background:var(--line);border-radius:6px;overflow:hidden;margin:6px 0}
+.pb i{display:block;height:100%;background:var(--bar)}
+.mut{color:var(--mut);font-size:14px}
+.add{display:flex;gap:8px}
+.add input{flex:1;min-width:0;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--fg);font:inherit}
+.add .btn{background:var(--acc);color:var(--accfg);border-color:var(--acc);font-weight:600}
+.chart{overflow-x:auto}
+svg{width:100%;height:auto;min-width:320px}
+.ph{display:flex;align-items:center;gap:10px;margin:8px 0;font-size:15px}
+.ph span:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ph .pb{flex:0 0 90px;margin:0}
+.stats{display:flex;gap:10px;flex-wrap:wrap}
+.stats div{flex:1;min-width:90px;text-align:center}
+.stats b{display:block;font-size:22px}
+</style>
+</head>
+<body>
+<main>
+<h1>Mis hábitos</h1>
+<div id="app"></div>
+</main>
+<script>
+var MES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+var S={habits:[],logs:{}},docRef=null,dirty=false,view='day',ref=new Date(),conf=null;
+var pad=function(n){return String(n).padStart(2,'0')};
+var K=function(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+var add=function(d,n){var x=new Date(d);x.setDate(x.getDate()+n);return x};
+var mon=function(d){var x=new Date(d);x.setDate(x.getDate()-((x.getDay()+6)%7));return x};
+var esc=function(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
+try{var r=localStorage.getItem('habitos');if(r){S=JSON.parse(r)}}catch(e){}
+function norm(){if(!S||!Array.isArray(S.habits))S={habits:[],logs:{}};if(!S.logs)S.logs={}}
+norm();
+function persist(){dirty=true;try{localStorage.setItem('habitos',JSON.stringify(S))}catch(e){}
+ if(docRef){try{docRef.set(JSON.parse(JSON.stringify(S))).catch(function(){})}catch(e){}}}
+(async function(){try{
+ if(typeof claude==='undefined')return;
+ var db=await claude.use('db'),user=await claude.use('user');
+ if(!db||!user)return;
+ var id=await user.id(),ref2=db.collection('data/users/'+id).doc('habits'),s=await ref2.get();
+ if(s.exists&&!dirty){S=JSON.parse(JSON.stringify(s.data()));norm();render()}
+ docRef=ref2;
+ if(!s.exists&&S.habits.length)persist();
+}catch(e){}})();
+
+function ids(k){return (S.logs[k]||[]).filter(function(i){return S.habits.some(function(h){return h.id===i})})}
+function pct(k){return S.habits.length?ids(k).length/S.habits.length*100:0}
+var today=function(){return K(new Date())};
+
+function items(){
+ var t=today(),out=[],i,d,k;
+ if(view==='week'){var m=mon(ref);for(i=0;i<7;i++){d=add(m,i);k=K(d);out.push({label:'LMMJVSD'[i],name:['lunes','martes','miércoles','jueves','viernes','sábado','domingo'][i],keys:k<=t?[k]:[]})}}
+ else if(view==='month'){var y=ref.getFullYear(),mo=ref.getMonth(),n=new Date(y,mo+1,0).getDate();for(i=1;i<=n;i++){k=y+'-'+pad(mo+1)+'-'+pad(i);out.push({label:String(i),name:'día '+i,keys:k<=t?[k]:[]})}}
+ else{var yy=ref.getFullYear();for(var m2=0;m2<12;m2++){var nn=new Date(yy,m2+1,0).getDate(),ks=[];for(i=1;i<=nn;i++){k=yy+'-'+pad(m2+1)+'-'+pad(i);if(k<=t)ks.push(k)}out.push({label:MES[m2].slice(0,3),name:MES[m2],keys:ks})}}
+ out.forEach(function(it){it.v=it.keys.length?it.keys.reduce(function(a,k){return a+pct(k)},0)/it.keys.length:null});
+ return out;
+}
+function chart(its){
+ var W=600,H=210,pl=34,pt=10,pb=24,ch=H-pt-pb,n=its.length,bw=(W-pl)/n,s='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Gráfico de cumplimiento">';
+ [0,50,100].forEach(function(v){var y=pt+ch-v/100*ch;s+='<line x1="'+pl+'" x2="'+W+'" y1="'+y+'" y2="'+y+'" stroke="var(--line)"/><text x="'+(pl-6)+'" y="'+(y+4)+'" text-anchor="end" font-size="11" fill="var(--mut)">'+v+'%</text>'});
+ its.forEach(function(it,i){var x=pl+i*bw,fs=n>20?8:11;
+  if(it.v!==null&&it.v>0){var h=it.v/100*ch;s+='<rect x="'+(x+bw*.15)+'" y="'+(pt+ch-h)+'" width="'+(bw*.7)+'" height="'+h+'" rx="3" fill="var(--bar)"><title>'+esc(it.name)+': '+Math.round(it.v)+'%</title></rect>'}
+  s+='<text x="'+(x+bw/2)+'" y="'+(H-8)+'" text-anchor="middle" font-size="'+fs+'" fill="var(--mut)">'+esc(it.label)+'</text>'});
+ return s+'</svg>';
+}
+function title(){
+ if(view==='day')return ref.toLocaleDateString('es-PY',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+ if(view==='week'){var a=mon(ref),b=add(a,6);return a.getDate()+' '+MES[a.getMonth()].slice(0,3)+' – '+b.getDate()+' '+MES[b.getMonth()].slice(0,3)+' '+b.getFullYear()}
+ if(view==='month')return MES[ref.getMonth()]+' '+ref.getFullYear();
+ return String(ref.getFullYear());
+}
+function streak(){var d=new Date(),n=0;if(!S.habits.length)return 0;if(pct(K(d))<100)d=add(d,-1);while(pct(K(d))>=100&&n<3660){n++;d=add(d,-1)}return n}
+function render(){
+ var h='<div class="tabs">',names={day:'Día',week:'Semana',month:'Mes',year:'Año'};
+ Object.keys(names).forEach(function(v){h+='<button data-a="tab" data-v="'+v+'" class="'+(v===view?'on':'')+'">'+names[v]+'</button>'});
+ h+='</div><div class="nav"><button data-a="nav" data-n="-1" aria-label="Anterior">←</button><b>'+esc(title())+'</b><button data-a="nav" data-n="1" aria-label="Siguiente">→</button></div>';
+ if(view==='day'){
+  var k=K(ref),on=ids(k),p=Math.round(pct(k));
+  h+='<div class="card">';
+  if(!S.habits.length)h+='<p class="mut">Todavía no tenés hábitos. Agregá el primero abajo.</p>';
+  S.habits.forEach(function(x){var d=on.indexOf(x.id)>-1;
+   h+='<div class="row"><button class="hb '+(d?'on':'')+'" data-a="tog" data-h="'+esc(x.id)+'"><span class="ck">'+(d?'✓':'')+'</span>'+esc(x.name)+'</button><button class="x" data-a="del" data-h="'+esc(x.id)+'">'+(conf===x.id?'¿Borrar?':'×')+'</button></div>'});
+  if(S.habits.length)h+='<div class="pb"><i style="width:'+p+'%"></i></div><div class="mut">'+on.length+' de '+S.habits.length+' cumplidos ('+p+'%) · Racha: '+streak()+' '+(streak()===1?'día':'días')+'</div>';
+  h+='</div><div class="card"><div class="add"><input id="nh" maxlength="60" placeholder="Nuevo hábito (ej. Estudiar 4 horas)"><button class="btn" data-a="add">Agregar</button></div></div>';
+  h+='<button class="btn" data-a="today">Ir a hoy</button>';
+ }else{
+  var its=items(),keys=[];its.forEach(function(it){keys=keys.concat(it.keys)});
+  var avg=keys.length?Math.round(keys.reduce(function(a,k){return a+pct(k)},0)/keys.length):0,perfect=keys.filter(function(k){return S.habits.length&&pct(k)>=100}).length;
+  h+='<div class="card chart">'+chart(its)+'</div>';
+  h+='<div class="card stats"><div><b>'+avg+'%</b><span class="mut">promedio</span></div><div><b>'+perfect+'</b><span class="mut">días perfectos</span></div><div><b>'+keys.length+'</b><span class="mut">días contados</span></div></div>';
+  h+='<div class="card"><b>Por hábito</b>';
+  if(!S.habits.length)h+='<p class="mut">Agregá hábitos en la pestaña Día.</p>';
+  S.habits.forEach(function(x){var c=keys.filter(function(k){return (S.logs[k]||[]).indexOf(x.id)>-1}).length,q=keys.length?Math.round(c/keys.length*100):0;
+   h+='<div class="ph"><span>'+esc(x.name)+'</span><div class="pb"><i style="width:'+q+'%"></i></div><span class="mut">'+c+'/'+keys.length+'</span></div>'});
+  h+='</div>';
+ }
+ document.getElementById('app').innerHTML=h;
+}
+function addHabit(){var i=document.getElementById('nh'),v=i&&i.value.trim();if(!v)return;S.habits.push({id:'h'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),name:v});persist();render()}
+document.addEventListener('click',function(e){
+ var t=e.target.closest('[data-a]');if(!t)return;var a=t.dataset.a;
+ if(a==='tab'){view=t.dataset.v;conf=null}
+ else if(a==='nav'){var n=+t.dataset.n;if(view==='day')ref=add(ref,n);else if(view==='week')ref=add(ref,7*n);else if(view==='month')ref=new Date(ref.getFullYear(),ref.getMonth()+n,1);else ref=new Date(ref.getFullYear()+n,0,1)}
+ else if(a==='today'){ref=new Date()}
+ else if(a==='tog'){var k=K(ref),l=(S.logs[k]||[]).slice(),i=l.indexOf(t.dataset.h);if(i>-1)l.splice(i,1);else l.push(t.dataset.h);if(l.length)S.logs[k]=l;else delete S.logs[k];persist()}
+ else if(a==='del'){if(conf===t.dataset.h){S.habits=S.habits.filter(function(x){return x.id!==conf});conf=null;persist()}else conf=t.dataset.h}
+ else if(a==='add'){addHabit();return}
+ render();
+});
+document.addEventListener('keydown',function(e){if(e.key==='Enter'&&e.target.id==='nh')addHabit()});
+render();
+</script>
+</body>
+</html>
